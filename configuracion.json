@@ -1,0 +1,22 @@
+{
+  "general": [
+    "Cumplimiento de los retiros de construcción y verificación de linderos por parte de un profesional topógrafo",
+    "Condiciones del cerramiento perimetral, bodega y servicios sanitarios portátiles",
+    "Ubicación adecuada de materiales de construcción y del área destinada a desechos",
+    "Rótulo de obra dentro de las dimensiones permitidas y permiso de construcción visible en sitio",
+    "Nivel de ruido en sitio dentro de lo permitido",
+    "Estado de los lotes vecinos y áreas comunes circundantes, sin afectaciones",
+    "Avance constructivo conforme a los planos y al proyecto aprobado",
+    "Materiales y acabados aplicados en fachadas conforme a lo aprobado"
+  ],
+  "final": [
+    "Retiro del cerramiento, bodega y demás estructuras temporales del proceso constructivo",
+    "Edificación terminada de conformidad con los planos aprobados y cambios autorizados",
+    "Jardinería ejecutada conforme al diseño aprobado",
+    "Lotes vecinos y áreas comunes sin daños ni afectaciones"
+  ],
+  "inspectores": [
+    {"nombre": "Adrián Jimenez", "cargo": "Coordinador COA", "firma": "firmas/adrian-jimenez.png"}
+  ],
+  "condominios": ["Los Almendros","Las Brisas","Azur","Coralis","Las Golondrinas","Reserva de Golf","Jardines de Palma Real","Lago de Palma Real","Los Malinches","Bosques de Pinilla","One"]
+}
