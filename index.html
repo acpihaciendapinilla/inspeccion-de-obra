@@ -121,7 +121,7 @@ const $app = $("#app");
 const esc = t => String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const slug = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 const hoy = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
-const fechaLarga = iso => { const [y,m,d]=iso.split("-"); return `${+d}/${+m}/${y}`; };
+const fechaLarga = iso => { const [y,m,d]=iso.split("-"); return `${d.padStart(2,"0")}/${m.padStart(2,"0")}/${y}`; };
 const fechaDia = iso => { const [y,m,d]=iso.split("-").map(Number); const f=new Date(y,m-1,d); return f.toLocaleDateString("es-CR",{weekday:"long",day:"numeric",month:"long"}); };
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const ES_ANDROID = /Android/i.test(navigator.userAgent);
@@ -342,7 +342,7 @@ let D=null;         // inspección o reporte en curso (borrador)
 const PREP=new Map(); // archivos PDF listos para compartir (se preparan al seleccionar)
 let SEL=new Set();
 
-async function cargarIndice(){ INDICE=(await DB.get("indice"))||[]; }
+async function cargarIndice(){ INDICE=(await DB.get("indice"))||[]; INDICE.forEach(e=>{ if(e.enviado&&!e.subido) e.subido=e.enviado; }); }
 const guardarIndice=()=>DB.set("indice",INDICE);
 let _t=null;
 function guardarBorrador(){ if(!D||D._edit) return; clearTimeout(_t); _t=setTimeout(()=>DB.set("borrador",D),300); }
@@ -352,7 +352,7 @@ const nuevoRegistro=(tipo)=>({
   items:(CFG[tipo]||[]).map(t=>({texto:t,res:""})), creado:new Date().toISOString()
 });
 function nombrePdf(rec, excluir){
-  const base=[TIPOS[rec.tipo].pdf, rec.tipo==="reporte"?rec.reporteTipo:"", rec.condominio, rec.propiedad, rec.fecha].filter(Boolean).join(" ")
+  const base=[TIPOS[rec.tipo].pdf, rec.tipo==="reporte"?rec.reporteTipo:"", rec.condominio, rec.propiedad, fechaLarga(rec.fecha).replace(/\//g,"-")].filter(Boolean).join(" ")
     .replace(/[\\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim();
   let n=base, k=2; while(INDICE.some(x=>x.nombre===n && x.id!==excluir)){ n=base+" ("+k+")"; k++; }
   return n;
@@ -403,7 +403,6 @@ function vInicio(){
 function vForm(){
   const T=TIPOS[D.tipo], rep=D.tipo==="reporte";
   setTop(T.nombre, ()=>{ if(D._edit){ const id=D._edit; D=null; vDet(id); } else vInicio(); });
-  const emp=[...new Set(JSON.parse(LS.get("empresas")||"[]"))];
   const optC=['<option value="">Elegir…</option>'].concat(CFG.condominios.map(c=>`<option ${c===D.condominio?"selected":""}>${esc(c)}</option>`)).join("");
   const optI=['<option value="">Elegir…</option>'].concat(CFG.inspectores.map(i=>`<option ${i.nombre===D.inspector?"selected":""}>${esc(i.nombre)}</option>`)).join("");
   const optA=['<option value="">Elegir…</option>'].concat([10,20,30,40,50,60,70,80,90,100].map(n=>`<option ${D.avance===n+"%"?"selected":""}>${n}%</option>`)).join("");
@@ -416,8 +415,7 @@ function vForm(){
       <label class="f">Condominio<select data-k="condominio" id="f-condominio">${optC}</select></label>
       <label class="f">Propiedad<input type="text" data-k="propiedad" id="f-propiedad" value="${esc(D.propiedad)}" autocomplete="off"></label>
       <label class="f">Nombre del propietario<input type="text" data-k="propietario" value="${esc(D.propietario)}"></label>
-      <label class="f">Empresa constructora<input type="text" data-k="empresa" list="emps" value="${esc(D.empresa)}"></label>
-      <datalist id="emps">${emp.map(e=>`<option value="${esc(e)}">`).join("")}</datalist>
+      <label class="f">Empresa constructora<input type="text" data-k="empresa" value="${esc(D.empresa)}"></label>
       ${rep?"":`<label class="f">Porcentaje de avance<select data-k="avance" id="f-avance">${optA}</select></label>`}
     </section>
     ${rep?"":`<section class="block"><h3>Evaluación</h3><div class="items" id="items"></div></section>`}
@@ -500,7 +498,6 @@ async function terminar(){
     const i=INDICE.findIndex(x=>x.id===rec.id); if(i>=0) INDICE[i]=res; else INDICE.unshift(res);
     PREP.delete(rec.id);
     await guardarIndice();
-    if(rec.empresa){ const e=JSON.parse(LS.get("empresas")||"[]"); if(!e.includes(rec.empresa)){ e.push(rec.empresa); LS.set("empresas",JSON.stringify(e)); } }
     LS.set("inspector",rec.inspector);
     D=null; await DB.del("borrador");
     toast(prev?"Cambios guardados. PDF regenerado.":"Inspección guardada.");
@@ -521,14 +518,12 @@ async function compartir(ids, canal){
   await prepararArchivos(ids);
   const files=ids.map(id=>PREP.get(id)).filter(Boolean);
   if(!files.length){ toast("No se encontraron los PDF."); return; }
-  const datos=canal==="enviado"
-    ?{files,title:"Inspecciones de obra",text:`Inspecciones de obra de Hacienda Pinilla (${files.length}).`}
-    :{files,title:"Inspecciones de obra"};
+  const datos={files,title:"Inspecciones de obra"};
   try{
     if(navigator.canShare && navigator.canShare({files})){
       await navigator.share(datos);
       const ahora=new Date().toISOString(); ids.forEach(id=>{ const e=INDICE.find(x=>x.id===id); if(e) e[canal]=ahora; });
-      await guardarIndice(); toast(canal==="enviado"?"Listo. Marcadas como enviadas por correo.":"Listo. Marcadas como subidas a SharePoint.");
+      await guardarIndice(); toast("Listo. Marcadas como compartidas.");
       return true;
     }
     // Computadora o navegador sin menú de compartir: se descargan los archivos
@@ -539,7 +534,7 @@ async function compartir(ids, canal){
 }
 
 /* ===================== Historial ===================== */
-function pillsDe(e){ return `<div class="pills"><span class="pill prog">${esc(TIPOS[e.tipo].nombre)}</span>${e.subido?'<span class="pill ok">SharePoint ✓</span>':""}${e.enviado?'<span class="pill ok">Correo ✓</span>':""}${(!e.subido&&!e.enviado)?'<span class="pill na">Sin compartir</span>':""}</div>`; }
+function pillsDe(e){ return `<div class="pills"><span class="pill prog">${esc(TIPOS[e.tipo].nombre)}</span>${e.subido?'<span class="pill ok">Compartida ✓</span>':'<span class="pill na">Sin compartir</span>'}</div>`; }
 function vHist(primera=true){
   setTop("Mis inspecciones",()=>vInicio());
   if(primera){ SEL=new Set(INDICE.filter(x=>x.fecha===hoy()&&!x.subido).map(x=>x.id)); }
@@ -561,13 +556,12 @@ function vHist(primera=true){
 function pintarPieHist(){
   if(!INDICE.length){ setFoot(""); return; }
   const n=SEL.size, subidas=INDICE.filter(x=>x.subido).length;
-  setFoot(`<button class="btn" id="b-sp" ${n?"":"disabled"}>Subir a SharePoint${n?` (${n})`:""}</button>
-    <div class="foot-row"><button class="btn sec small" id="b-co" ${n?"":"disabled"}>Enviar por correo${n?` (${n})`:""}</button>${subidas?`<button class="btn ghost small" id="b-bo">Borrar subidas (${subidas})</button>`:""}</div>`);
+  setFoot(`<button class="btn" id="b-sp" ${n?"":"disabled"}>Guardar en SharePoint${n?` (${n})`:""}</button>
+    ${subidas?`<button class="btn ghost small" id="b-bo">Borrar las ya compartidas (${subidas})</button>`:""}`);
   $("#b-sp").onclick=async()=>{ if(await compartir([...SEL],"subido")) vHist(false); };
-  $("#b-co").onclick=async()=>{ if(await compartir([...SEL],"enviado")) vHist(false); };
   const bo=$("#b-bo"); if(bo) bo.onclick=()=>{
     const f=document.querySelector(".foot-in");
-    confirmarEn(f,"¿Borrar las subidas?",`Se borran del teléfono las ${subidas} inspecciones que ya subiste a SharePoint. Los PDF ya están allá. No se puede deshacer.`,"Borrar",async()=>{
+    confirmarEn(f,"¿Borrar las ya compartidas?",`Se borran del teléfono las ${subidas} inspecciones que ya compartiste. Asegurate de que los PDF ya estén en SharePoint. No se puede deshacer.`,"Borrar",async()=>{
       for(const e of INDICE.filter(x=>x.subido)) await borrar(e.id,false);
       SEL=new Set([...SEL].filter(id=>INDICE.some(x=>x.id===id))); await guardarIndice(); toast("Listo."); vHist(false);
     },()=>pintarPieHist());
@@ -581,8 +575,8 @@ async function borrar(id,guardar=true){
 /* ===================== Detalle de una inspección terminada ===================== */
 async function vDet(id){
   const e=INDICE.find(x=>x.id===id); if(!e){ vHist(); return; }
-  setTop(e.condominio+" · "+e.propiedad,()=>vHist(false));
-  $app.innerHTML=`<section class="ihead"><p class="eyebrow">${esc(TIPOS[e.tipo].nombre)}${e.tipo==="reporte"?" · "+esc(e.reporteTipo):""} · ${fechaLarga(e.fecha)}</p><h2>${esc(e.condominio)}<br>${esc(e.propiedad)}</h2></section>
+  setTop("",()=>vHist(false));
+  $app.innerHTML=`<section class="ihead"><p class="eyebrow">${esc(TIPOS[e.tipo].nombre)}${e.tipo==="reporte"?" · "+esc(e.reporteTipo):""} · ${fechaLarga(e.fecha)}</p><h2>${esc(e.condominio)} · ${esc(e.propiedad)}</h2></section>
     <div style="padding-block:8px 16px">${pillsDe(e)}</div>
     <p class="muted" style="font-size:14px;word-break:break-word">${esc(e.nombre)}.pdf</p>
     <div class="stack" style="padding-top:16px">
