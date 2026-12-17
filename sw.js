@@ -1,9 +1,9 @@
 // Guarda la app en el teléfono para que abra sin señal.
 // La página y el Google Sheet se buscan primero en internet (así los cambios llegan a todos);
 // si no hay señal, se usa la última copia guardada.
-const CACHE = "inspeccion-obra-v1";
-const BASE = ["./", "./index.html", "./configuracion.json", "./manifest.json", "./icon-192.png", "./icon-512.png",
-  "./logos/hacienda-pinilla.png", "./firmas/adrian-jimenez.png",
+const CACHE = "inspeccion-obra-v2";
+const BASE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png",
+  "./logos/hacienda-pinilla.png",
   "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).catch(()=>{})); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

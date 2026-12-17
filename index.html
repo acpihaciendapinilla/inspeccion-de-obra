@@ -32,8 +32,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .top-in img{height:26px;width:auto}
 .top-title{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .back{border:0;background:none;color:var(--olive-dark);font-weight:600;padding:8px 4px}
-.home{display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px;padding-top:24px}
-.home>img{width:min(260px,76%)}
+.home{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px;min-height:calc(100dvh - 190px);padding-top:8px}
+.home>img{width:min(280px,80%)}
 .home h1{font-family:var(--display);font-size:34px;font-weight:600;line-height:1.1}
 .stack{display:flex;flex-direction:column;gap:12px;width:100%}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:var(--r);border:1px solid var(--olive-dark);background:var(--olive-dark);color:#fff;font-weight:600;font-size:17px;padding:10px 16px}
@@ -99,9 +99,9 @@ textarea{min-height:84px;resize:vertical}
    CONFIGURACIÓN
    Los ítems de cada inspección, los inspectores (con su firma) y los condominios NO se editan aquí:
    se editan en el Google Sheet "Configuración – Inspección de obra" (carpeta de Drive "Inspección de obra").
-   configuracion.json solo es la lista de respaldo.
+   Si no hay señal, la app usa la última copia que descargó del Sheet (queda guardada en el teléfono).
    ========================================================= */
-const SHEET_ID = "";   // ID del Google Sheet de configuración (vacío = usa solo configuracion.json)
+const SHEET_ID = "1L3uVpwSZw39Vpdbmwm7oYY0SRLgjxBmJX4m5et9Q9aA";   // Google Sheet "Configuración – Inspección de obra"
 const HP_LOGO = "logos/hacienda-pinilla.png";
 const TIPOS = {
   general:{nombre:"Inspección General", pdf:"Inspección General", titulo:"INSPECCIÓN DE OBRA"},
@@ -110,7 +110,6 @@ const TIPOS = {
 };
 const TIPOS_REPORTE = ["Incidencia","Incumplimiento","Otro"];
 const RESULTADOS = [["Cumple","ok"],["No cumple","bad"],["No aplica","na"]];
-const MAX_FOTOS = 10;
 let CFG = {general:[], final:[], inspectores:[], condominios:[]};
 
 /* ---------- utilidades ---------- */
@@ -172,7 +171,7 @@ async function configDesdeSheet(){
   const [g,f,i,c]=await Promise.all([pestana("Inspección General",["Item","Activo"]), pestana("Inspección Final",["Item","Activo"]), pestana("Inspectores",["Nombre","Cargo","Firma","Activo"]), pestana("Condominios",["Nombre","Activo"])]);
   return {
     general:g.map(x=>x.Item), final:f.map(x=>x.Item),
-    inspectores:i.map(x=>({nombre:x.Nombre, cargo:x.Cargo, firma:logoDrive(x.Firma)||("firmas/"+slug(x.Nombre)+".png")})),
+    inspectores:i.map(x=>({nombre:x.Nombre, cargo:x.Cargo, firma:logoDrive(x.Firma)})),
     condominios:c.map(x=>x.Nombre)
   };
 }
@@ -182,13 +181,10 @@ function configValida(c){
     && Array.isArray(c.condominios) && c.condominios.length;
 }
 async function cargarConfig(){
-  // 1) el Google Sheet; 2) la última copia buena guardada en el teléfono; 3) la lista de respaldo
-  if(SHEET_ID){
-    try{ const c=await configDesdeSheet(); if(configValida(c)){ CFG=c; LS.set("config",JSON.stringify(c)); return true; } console.warn("Sheet incompleto"); }
-    catch(e){ console.warn("No se pudo leer el Sheet",e); }
-    try{ const c=JSON.parse(LS.get("config")||"null"); if(configValida(c)){ CFG=c; return true; } }catch(e){}
-  }
-  try{ const r=await fetch("configuracion.json",{cache:"no-store"}); if(r.ok){ const c=await r.json(); if(configValida(c)){ CFG=c; return true; } } }catch(e){}
+  // 1) el Google Sheet (siempre lo más nuevo); 2) la última copia buena guardada en el teléfono
+  try{ const c=await configDesdeSheet(); if(configValida(c)){ CFG=c; LS.set("config",JSON.stringify(c)); return true; } console.warn("Sheet incompleto"); }
+  catch(e){ console.warn("No se pudo leer el Sheet",e); }
+  try{ const c=JSON.parse(LS.get("config")||"null"); if(configValida(c)){ CFG=c; return true; } }catch(e){}
   return false;
 }
 
@@ -212,8 +208,7 @@ async function imgDatos(src, max=900){
 async function firmaDe(nombre){
   const ins=CFG.inspectores.find(i=>i.nombre===nombre);
   const clave="firma:"+slug(nombre);
-  const fuentes=[ins&&ins.firma, "firmas/"+slug(nombre)+".png"].filter(Boolean);
-  for(const s of fuentes){ const d=await imgDatos(s,700); if(d){ await DB.set(clave,d); return d; } }
+  if(ins&&ins.firma){ const d=await imgDatos(ins.firma,700); if(d){ await DB.set(clave,d); return d; } }
   return (await DB.get(clave))||null;
 }
 function comprimir(file){
@@ -281,25 +276,29 @@ function construirPDF(rec, logo, firma){
     });
     y+=24;
   }
-  // Evidencia (2 columnas, comentario arriba de cada foto)
+  // Evidencia: de 2 en 2, cada foto en su cuadro, centrada; la última sola queda al centro
   const fotos=rec.fotos||[];
   if(fotos.length){
     titulo("EVIDENCIA");
-    const COLX=[X0+2, X0+CW+2], BW=192, BH=122;
+    const GAP=12, CWF=(W-GAP)/2, PADF=8, IMGW=CWF-2*PADF, IMGH=170;
+    doc.setFont("helvetica","normal"); doc.setFontSize(FS);
     for(let i=0;i<fotos.length;i+=2){
       const par=[fotos[i],fotos[i+1]].filter(Boolean);
-      doc.setFont("helvetica","normal"); doc.setFontSize(FS);
-      const coms=par.map(f=>doc.splitTextToSize(f.comentario||"",CW-12));
-      const nl=Math.max(...coms.map(c=>c.length),0);
-      const filaH=(nl?nl*LH+6:0)+BH+22;
-      asegurar(filaH);
+      const coms=par.map(f=>f.comentario?doc.splitTextToSize(f.comentario,CWF-2*PADF):[]);
+      const nl=Math.max(...coms.map(c=>c.length));
+      const cabH=nl?nl*LH+6:0;
+      const filaH=PADF+cabH+IMGH+PADF;
+      asegurar(filaH+14);
+      const x0=par.length===1 ? X0+(W-CWF)/2 : X0;
       par.forEach((f,j)=>{
-        coms[j].forEach((l,k)=>doc.text(l,COLX[j],y+9+k*LH));
-        const top=y+(nl?nl*LH+6:0);
-        const k=Math.min(BW/f.w,BH/f.h), w=f.w*k, h=f.h*k;
-        doc.addImage(f.src,"JPEG",COLX[j],top,w,h);
+        const cx=x0+j*(CWF+GAP);
+        doc.setDrawColor(OLIVO); doc.setLineWidth(0.75); doc.rect(cx,y,CWF,filaH);
+        doc.setFont("helvetica","normal"); doc.setFontSize(FS); doc.setTextColor(0,0,0);
+        coms[j].forEach((l,k)=>doc.text(l,cx+CWF/2,y+PADF+9+k*LH,{align:"center"}));
+        const k=Math.min(IMGW/f.w,IMGH/f.h), w=f.w*k, h=f.h*k;
+        doc.addImage(f.src,"JPEG",cx+(CWF-w)/2,y+PADF+cabH+(IMGH-h)/2,w,h);
       });
-      y+=filaH;
+      y+=filaH+14;
     }
     y+=10;
   }
@@ -322,13 +321,14 @@ function construirPDF(rec, logo, firma){
     }while(i<ls.length);
     y+=24;
   }
-  // Inspector y firma
-  asegurar(150);
-  doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.text("NOMBRE DEL INSPECTOR",PW/2,y+11,{align:"center"}); y+=26;
-  doc.setFont("helvetica","normal"); doc.setFontSize(FS); doc.text(rec.inspector,PW/2,y+8,{align:"center"}); y+=26;
-  doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.text("FIRMA DEL INSPECTOR",PW/2,y+11,{align:"center"}); y+=22;
-  if(firma){ const w=100, h=Math.min(60,w*firma.h/firma.w); const ww=h*firma.w/firma.h; doc.addImage(firma.data,"JPEG",PW/2-ww/2,y,ww,h); y+=h+4; } else y+=20;
-  y+=24;
+  // Firma: imagen, línea, nombre y cargo
+  asegurar(130);
+  y+=70;
+  if(firma){ const k=Math.min(150/firma.w,64/firma.h), w=firma.w*k, h=firma.h*k; doc.addImage(firma.data,"JPEG",PW/2-w/2,y-h+4,w,h); }
+  doc.setDrawColor(0,0,0); doc.setLineWidth(0.6); doc.line(PW/2-100,y+4,PW/2+100,y+4); y+=20;
+  doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.setTextColor(0,0,0); doc.text(rec.inspector,PW/2,y,{align:"center"}); y+=14;
+  if(rec.cargo){ doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(110,110,90); doc.text(rec.cargo,PW/2,y,{align:"center"}); y+=14; doc.setTextColor(0,0,0); }
+  y+=22;
   doc.setFont("helvetica","italic"); doc.setFontSize(8); doc.text("Hacienda Pinilla — Comité de Construcción y Administración",PW/2,y+4,{align:"center"});
   return doc;
 }
@@ -359,7 +359,7 @@ function nombrePdf(rec, excluir){
 let backFn=null;
 function setTop(titulo, volver){
   $("#toptitle").textContent=titulo||""; backFn=volver||null;
-  $("#back").hidden=!volver; $("#toplogo").hidden=!!volver;
+  $("#back").hidden=!volver; $("#toplogo").hidden=true; document.querySelector(".top").hidden=!volver;
   window.scrollTo(0,0);
 }
 $("#back").onclick=()=>backFn&&backFn();
@@ -368,18 +368,16 @@ const setFoot=(html)=>{ $("#footer").innerHTML=html?`<div class="foot"><div clas
 /* ===================== Inicio ===================== */
 function vInicio(){
   setTop("",null); setFoot("");
-  const dia=INDICE.filter(x=>x.fecha===hoy()).length;
   $app.innerHTML=`<section class="home">
     <img src="logos/hacienda-pinilla.png" alt="Hacienda Pinilla">
-    <div><h1>Inspección de obra</h1><p class="muted">Comité de Construcción — Administración</p></div>
+    <h1>Inspección de Obra</h1>
     ${D?`<div class="resume"><div><p class="eyebrow">${D._edit?"Corrigiendo":"Sin terminar"}</p><b>${esc(TIPOS[D.tipo].nombre)}${D.condominio?" · "+esc(D.condominio):""}${D.propiedad?" · "+esc(D.propiedad):""}</b></div>
       <div class="row"><button class="btn small" id="cont">Continuar</button><button class="btn small sec" id="desc">Descartar</button></div></div>`:""}
     <div class="stack">
-      <button class="btn tipo" data-t="general">Inspección General<small>Seguimiento de la obra en curso</small></button>
-      <button class="btn tipo" data-t="final">Inspección Final<small>Obra terminada</small></button>
-      <button class="btn tipo" data-t="reporte">Reporte<small>Incidencia, incumplimiento u otro</small></button>
-      <button class="btn sec" id="hist">Mis inspecciones${INDICE.length?` (${INDICE.length})`:""}</button>
-      ${dia?`<p class="muted" style="text-align:center">Hoy: ${dia} guardada${dia>1?"s":""}</p>`:""}
+      <button class="btn" data-t="general" type="button">Inspección General</button>
+      <button class="btn sec" data-t="final" type="button">Inspección Final</button>
+      <button class="btn sec" data-t="reporte" type="button">Reporte</button>
+      <button class="btn sec" id="hist" type="button">Inspecciones hechas${INDICE.length?` (${INDICE.length})`:""}</button>
     </div></section>`;
   $app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{
     if(D && !confirm("Tienes una inspección sin terminar. ¿Descartarla y empezar una nueva?")) return;
@@ -401,12 +399,12 @@ function vForm(){
   $app.innerHTML=`<section class="ihead"><p class="eyebrow">${D._edit?"Corrigiendo":"Nueva"}</p><h2>${esc(T.nombre)}</h2></section>
     <section class="block"><h3>Datos del proyecto</h3>
       ${rep?`<label class="f">Tipo de reporte<select data-k="reporteTipo">${optR}</select></label>
-      <label class="f">Asunto<input type="text" data-k="asunto" value="${esc(D.asunto)}" placeholder="Ej: Invasión del lote vecino"></label>`:""}
+      <label class="f">Asunto<input type="text" data-k="asunto" value="${esc(D.asunto)}"></label>`:""}
       <label class="f">Fecha<input type="date" data-k="fecha" value="${D.fecha}"></label>
       <label class="f">Condominio<select data-k="condominio" id="f-condominio">${optC}</select></label>
-      <label class="f">Propiedad<input type="text" data-k="propiedad" id="f-propiedad" value="${esc(D.propiedad)}" placeholder="Ej: LG 67" autocomplete="off"></label>
-      <label class="f">Nombre del propietario<input type="text" data-k="propietario" value="${esc(D.propietario)}" placeholder="Si no se sabe, déjalo vacío (sale “Por definir”)"></label>
-      <label class="f">Empresa constructora<input type="text" data-k="empresa" list="emps" value="${esc(D.empresa)}" placeholder="Si no se sabe, déjalo vacío (sale “Por definir”)"></label>
+      <label class="f">Propiedad<input type="text" data-k="propiedad" id="f-propiedad" value="${esc(D.propiedad)}" autocomplete="off"></label>
+      <label class="f">Nombre del propietario<input type="text" data-k="propietario" value="${esc(D.propietario)}"></label>
+      <label class="f">Empresa constructora<input type="text" data-k="empresa" list="emps" value="${esc(D.empresa)}"></label>
       <datalist id="emps">${emp.map(e=>`<option value="${esc(e)}">`).join("")}</datalist>
       ${rep?"":`<label class="f">Porcentaje de avance<select data-k="avance" id="f-avance">${optA}</select></label>`}
     </section>
@@ -414,10 +412,9 @@ function vForm(){
     <section class="block"><h3>Evidencia</h3>
       <div class="fotos" id="fotos"></div>
       <div class="addrow" id="addrow"></div>
-      <p class="muted" style="font-size:14px">Hasta ${MAX_FOTOS} fotos, cada una con su comentario.</p>
     </section>
     <section class="block"><h3>${rep?"Descripción":"Observaciones adicionales"}</h3>
-      <textarea data-k="observaciones" id="f-obs" placeholder="${rep?"Describe lo que se observó":"Opcional"}">${esc(D.observaciones)}</textarea>
+      <textarea data-k="observaciones" id="f-obs"Describe lo que se observó":"Opcional"}">${esc(D.observaciones)}</textarea>
     </section>
     <section class="block"><h3>Inspector</h3>
       <label class="f">Nombre del inspector<select data-k="inspector" id="f-inspector">${optI}</select></label>
@@ -438,16 +435,15 @@ function pintarItems(){
   });
 }
 function pintarFotos(){
-  $("#fotos").innerHTML=D.fotos.map((f,i)=>`<div class="foto"><img src="${f.src}" alt=""><div class="c"><input type="text" data-c="${i}" value="${esc(f.comentario)}" placeholder="Comentario de la foto"><button class="x" data-x="${i}">Quitar foto</button></div></div>`).join("");
+  $("#fotos").innerHTML=D.fotos.map((f,i)=>`<div class="foto"><img src="${f.src}" alt=""><div class="c"><input type="text" data-c="${i}" value="${esc(f.comentario)}" aria-label="Comentario de la foto"><button class="x" data-x="${i}">Quitar foto</button></div></div>`).join("");
   $("#fotos").querySelectorAll("[data-c]").forEach(el=>el.oninput=()=>{ D.fotos[+el.dataset.c].comentario=el.value; guardarBorrador(); });
   $("#fotos").querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{ D.fotos.splice(+b.dataset.x,1); guardarBorrador(); pintarFotos(); });
-  const lleno=D.fotos.length>=MAX_FOTOS;
   // En Android hay un botón para la cámara y otro para la galería; en iPhone el sistema pregunta al tocar.
-  $("#addrow").innerHTML=lleno?"":(ES_ANDROID
+  $("#addrow").innerHTML=(ES_ANDROID
     ?`<label class="add">📷 Tomar foto<input type="file" accept="image/*" capture="environment" data-add></label><label class="add">🖼 Galería<input type="file" accept="image/*" multiple data-add></label>`
     :`<label class="add">📷 Agregar fotos<input type="file" accept="image/*" multiple data-add></label>`);
   $("#addrow").querySelectorAll("[data-add]").forEach(inp=>inp.onchange=async()=>{
-    const fs=[...inp.files].slice(0,MAX_FOTOS-D.fotos.length); inp.value="";
+    const fs=[...inp.files]; inp.value="";
     if(!fs.length) return; toast("Procesando fotos…");
     for(const f of fs){ try{ const c=await comprimir(f); D.fotos.push({...c,comentario:""}); }catch(e){ toast("No se pudo leer una foto."); } }
     guardarBorrador(); pintarFotos();
@@ -482,6 +478,7 @@ async function terminar(){
   const btn=$("#terminar"); btn.disabled=true; btn.textContent="Generando PDF…";
   try{
     const rec={...D}; delete rec._edit;
+    rec.cargo=(CFG.inspectores.find(i=>i.nombre===rec.inspector)||{}).cargo||rec.cargo||"";
     const logo=await imgDatos(HP_LOGO,700); const firma=await firmaDe(rec.inspector);
     const doc=construirPDF(rec,logo,firma); const blob=doc.output("blob");
     const prev=D._edit?INDICE.find(x=>x.id===D._edit):null;
@@ -576,14 +573,18 @@ async function vDet(id){
     <p class="muted" style="font-size:14px;word-break:break-word">${esc(e.nombre)}.pdf</p>
     <div class="stack" style="padding-top:16px">
       <button class="btn" id="ver">Ver PDF</button>
-      <button class="btn sec" id="corr">Corregir y regenerar PDF</button>
+      <button class="btn sec" id="desc">Descargar PDF</button>
       <button class="btn sec" id="sp">Subir a SharePoint</button>
       <button class="btn sec" id="co">Enviar por correo</button>
+      <button class="btn sec" id="corr">Corregir y regenerar PDF</button>
+      <button class="btn sec" id="ini">Volver al inicio</button>
       <button class="btn ghost" id="del" style="color:var(--bad)">Eliminar</button>
     </div>`;
   setFoot("");
   prepararArchivos([id]);
   $("#ver").onclick=async()=>{ const b=await DB.get("pdf:"+id); if(!b){ toast("No se encontró el PDF."); return; } const u=URL.createObjectURL(b); if(!window.open(u,"_blank")){ location.href=u; } };
+  $("#desc").onclick=async()=>{ const b=await DB.get("pdf:"+id); if(!b){ toast("No se encontró el PDF."); return; } const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=e.nombre+".pdf"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); toast("Descargando…"); };
+  $("#ini").onclick=()=>vInicio();
   $("#corr").onclick=async()=>{ const r=await DB.get("rec:"+id); if(!r){ toast("No se encontró la inspección."); return; }
     if(D && !confirm("Tienes una inspección sin terminar. Si sigues, se descarta. ¿Continuar?")) return;
     D={...r,_edit:id}; vForm(); };
@@ -601,5 +602,6 @@ async function vDet(id){
   const ok=await cargarConfig();
   if(!ok){ $app.innerHTML=`<p class="aviso" style="margin-top:20px">No se pudo cargar la configuración. Abre la app una vez con señal.</p>`; return; }
   vInicio();
+  CFG.inspectores.forEach(i=>firmaDe(i.nombre).catch(()=>{}));   // deja guardadas las firmas para trabajar sin señal
 })();
 </script></body></html>
