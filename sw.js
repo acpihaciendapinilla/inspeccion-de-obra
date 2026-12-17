@@ -1,7 +1,7 @@
 // Guarda la app en el teléfono para que abra sin señal.
 // La página y el Google Sheet se buscan primero en internet (así los cambios llegan a todos);
 // si no hay señal, se usa la última copia guardada.
-const CACHE = "inspeccion-obra-v2";
+const CACHE = "inspeccion-obra-v3";
 const BASE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png",
   "./logos/hacienda-pinilla.png",
   "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];

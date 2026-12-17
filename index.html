@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Obra HP">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap">
 <style>
 /* Mismo sistema visual que la app de inspección de condominios: blanco, olivo y dorado, una columna pensada para el celular. */
 :root{
@@ -14,7 +14,7 @@
   --bg:#ffffff; --surface:#f7f7f0; --line:#e3e3d4; --ink:#2f2f0e; --muted:#6b6b52;
   --olive:#9a9a54; --olive-dark:#6f6f33; --olive-soft:#eeeedd;
   --ok:#3f7a3a; --ok-bg:#e7f1e3; --bad:#b3261e; --bad-bg:#fbe4e1; --na:#6b6b6b; --na-bg:#eeeeee;
-  --display:"Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --display:var(--body);
   --body:"Source Sans 3", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --r:12px;
 }
@@ -34,7 +34,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .back{border:0;background:none;color:var(--olive-dark);font-weight:600;padding:8px 4px}
 .home{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px;min-height:calc(100dvh - 190px);padding-top:8px}
 .home>img{width:min(280px,80%)}
-.home h1{font-family:var(--display);font-size:34px;font-weight:600;line-height:1.1}
+.home h1{font-family:var(--body);font-size:30px;font-weight:700;line-height:1.15}
 .stack{display:flex;flex-direction:column;gap:12px;width:100%}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:var(--r);border:1px solid var(--olive-dark);background:var(--olive-dark);color:#fff;font-weight:600;font-size:17px;padding:10px 16px}
 .btn.sec{background:var(--bg);color:var(--olive-dark)}
@@ -52,7 +52,7 @@ textarea{min-height:84px;resize:vertical}
 .block{display:flex;flex-direction:column;gap:12px;padding-top:22px}
 .block>h3{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--olive-dark)}
 .ihead{padding-block:6px 4px}
-.ihead h2{font-family:var(--display);font-size:30px;font-weight:600;line-height:1.1}
+.ihead h2{font-family:var(--body);font-size:26px;font-weight:700;line-height:1.2}
 .items{display:flex;flex-direction:column;gap:10px}
 .item{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px}
 .item.complete{border-color:var(--olive)}
@@ -85,6 +85,9 @@ textarea{min-height:84px;resize:vertical}
 .day{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--olive-dark);font-weight:700;padding-top:14px}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:1px solid var(--olive-dark);background:var(--bg);color:var(--olive-dark);border-radius:99px;padding:8px 14px;font-weight:600;font-size:14px}
+.confirm{background:var(--olive-soft);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px;text-align:left;width:100%}
+.row2{display:flex;gap:10px}
+.row2>.btn{flex:1}
 .aviso{background:var(--olive-soft);border-radius:var(--r);padding:12px 14px;font-size:15px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));background:#2f2f0e;color:#fff;padding:12px 16px;border-radius:12px;max-width:90%;z-index:20;font-size:15px;text-align:center}
 .req{font-size:13px;color:var(--bad);font-weight:600}
@@ -365,14 +368,22 @@ function setTop(titulo, volver){
 $("#back").onclick=()=>backFn&&backFn();
 const setFoot=(html)=>{ $("#footer").innerHTML=html?`<div class="foot"><div class="foot-in">${html}</div></div>`:""; };
 
+/* Confirmación dentro de la pantalla, igual que en la app de condominios */
+function confirmarEn(el, titulo, texto, si, onSi, onNo){
+  el.innerHTML=`<div class="confirm"><strong>${esc(titulo)}</strong><span class="muted">${esc(texto)}</span>
+    <div class="row2"><button class="btn sec" data-no type="button">Cancelar</button><button class="btn danger" data-si type="button">${esc(si)}</button></div></div>`;
+  el.querySelector("[data-no]").onclick=onNo; el.querySelector("[data-si]").onclick=onSi;
+  el.scrollIntoView({block:"center",behavior:"smooth"});
+}
+
 /* ===================== Inicio ===================== */
 function vInicio(){
   setTop("",null); setFoot("");
   $app.innerHTML=`<section class="home">
     <img src="logos/hacienda-pinilla.png" alt="Hacienda Pinilla">
     <h1>Inspección de Obra</h1>
-    ${D?`<div class="resume"><div><p class="eyebrow">${D._edit?"Corrigiendo":"Sin terminar"}</p><b>${esc(TIPOS[D.tipo].nombre)}${D.condominio?" · "+esc(D.condominio):""}${D.propiedad?" · "+esc(D.propiedad):""}</b></div>
-      <div class="row"><button class="btn small" id="cont">Continuar</button><button class="btn small sec" id="desc">Descartar</button></div></div>`:""}
+    ${D?`<div id="rbox" style="width:100%"><div class="resume"><div><p class="eyebrow">${D._edit?"Corrigiendo":"Sin terminar"}</p><b>${esc(TIPOS[D.tipo].nombre)}${D.condominio?" · "+esc(D.condominio):""}${D.propiedad?" · "+esc(D.propiedad):""}</b></div>
+      <div class="row"><button class="btn small" id="cont">Continuar</button><button class="btn small sec" id="desc">Descartar</button></div></div></div>`:""}
     <div class="stack">
       <button class="btn" data-t="general" type="button">Inspección General</button>
       <button class="btn sec" data-t="final" type="button">Inspección Final</button>
@@ -380,10 +391,11 @@ function vInicio(){
       <button class="btn sec" id="hist" type="button">Inspecciones hechas${INDICE.length?` (${INDICE.length})`:""}</button>
     </div></section>`;
   $app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{
-    if(D && !confirm("Tienes una inspección sin terminar. ¿Descartarla y empezar una nueva?")) return;
-    D=nuevoRegistro(b.dataset.t); guardarBorrador(); vForm();
+    const t=b.dataset.t;
+    if(D){ confirmarEn($("#rbox"),"¿Empezar una nueva?","Tienes una inspección sin terminar. Si sigues, se borran sus datos y fotos. No se puede deshacer.","Descartar y empezar",()=>{ D=nuevoRegistro(t); guardarBorrador(); vForm(); },()=>vInicio()); return; }
+    D=nuevoRegistro(t); guardarBorrador(); vForm();
   });
-  if(D){ $("#cont").onclick=()=>vForm(); $("#desc").onclick=async()=>{ if(!confirm("¿Descartar lo que llevas hecho?")) return; D=null; await DB.del("borrador"); vInicio(); }; }
+  if(D){ $("#cont").onclick=()=>vForm(); $("#desc").onclick=()=>confirmarEn($("#rbox"),"¿Descartar la inspección?","Se borran los datos y las fotos de esta inspección. No se puede deshacer.","Descartar",async()=>{ D=null; await DB.del("borrador"); vInicio(); toast("Inspección descartada"); },()=>vInicio()); }
   $("#hist").onclick=()=>vHist();
 }
 
@@ -553,10 +565,12 @@ function pintarPieHist(){
     <div class="foot-row"><button class="btn sec small" id="b-co" ${n?"":"disabled"}>Enviar por correo${n?` (${n})`:""}</button>${subidas?`<button class="btn ghost small" id="b-bo">Borrar subidas (${subidas})</button>`:""}</div>`);
   $("#b-sp").onclick=async()=>{ if(await compartir([...SEL],"subido")) vHist(false); };
   $("#b-co").onclick=async()=>{ if(await compartir([...SEL],"enviado")) vHist(false); };
-  const bo=$("#b-bo"); if(bo) bo.onclick=async()=>{
-    if(!confirm(`¿Borrar del teléfono las ${subidas} inspecciones que ya subiste a SharePoint? Los PDF ya están en SharePoint.`)) return;
-    for(const e of INDICE.filter(x=>x.subido)) await borrar(e.id,false);
-    SEL=new Set([...SEL].filter(id=>INDICE.some(x=>x.id===id))); await guardarIndice(); toast("Listo."); vHist(false);
+  const bo=$("#b-bo"); if(bo) bo.onclick=()=>{
+    const f=document.querySelector(".foot-in");
+    confirmarEn(f,"¿Borrar las subidas?",`Se borran del teléfono las ${subidas} inspecciones que ya subiste a SharePoint. Los PDF ya están allá. No se puede deshacer.`,"Borrar",async()=>{
+      for(const e of INDICE.filter(x=>x.subido)) await borrar(e.id,false);
+      SEL=new Set([...SEL].filter(id=>INDICE.some(x=>x.id===id))); await guardarIndice(); toast("Listo."); vHist(false);
+    },()=>pintarPieHist());
   };
 }
 async function borrar(id,guardar=true){
@@ -574,23 +588,20 @@ async function vDet(id){
     <div class="stack" style="padding-top:16px">
       <button class="btn" id="ver">Ver PDF</button>
       <button class="btn sec" id="desc">Descargar PDF</button>
-      <button class="btn sec" id="sp">Subir a SharePoint</button>
-      <button class="btn sec" id="co">Enviar por correo</button>
       <button class="btn sec" id="corr">Corregir y regenerar PDF</button>
       <button class="btn sec" id="ini">Volver al inicio</button>
-      <button class="btn ghost" id="del" style="color:var(--bad)">Eliminar</button>
-    </div>`;
+    </div>
+    <div id="delbox" style="padding-top:12px"><button class="btn ghost" id="del" style="color:var(--bad);width:100%">Eliminar</button></div>`;
   setFoot("");
   prepararArchivos([id]);
   $("#ver").onclick=async()=>{ const b=await DB.get("pdf:"+id); if(!b){ toast("No se encontró el PDF."); return; } const u=URL.createObjectURL(b); if(!window.open(u,"_blank")){ location.href=u; } };
   $("#desc").onclick=async()=>{ const b=await DB.get("pdf:"+id); if(!b){ toast("No se encontró el PDF."); return; } const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=e.nombre+".pdf"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); toast("Descargando…"); };
   $("#ini").onclick=()=>vInicio();
   $("#corr").onclick=async()=>{ const r=await DB.get("rec:"+id); if(!r){ toast("No se encontró la inspección."); return; }
-    if(D && !confirm("Tienes una inspección sin terminar. Si sigues, se descarta. ¿Continuar?")) return;
-    D={...r,_edit:id}; vForm(); };
-  $("#sp").onclick=async()=>{ if(await compartir([id],"subido")) vDet(id); };
-  $("#co").onclick=async()=>{ if(await compartir([id],"enviado")) vDet(id); };
-  $("#del").onclick=async()=>{ if(!confirm("¿Eliminar esta inspección del teléfono? Esto no se puede deshacer.")) return; await borrar(id); toast("Eliminada."); vHist(); };
+    const ir=()=>{ D={...r,_edit:id}; vForm(); };
+    if(D){ confirmarEn($("#delbox"),"¿Corregir esta inspección?","Tienes una inspección sin terminar. Si sigues, se borran sus datos y fotos. No se puede deshacer.","Descartar y corregir",ir,()=>vDet(id)); return; }
+    ir(); };
+  $("#del").onclick=()=>confirmarEn($("#delbox"),"¿Eliminar esta inspección?","Se borra del teléfono junto con su PDF. No se puede deshacer.","Eliminar",async()=>{ await borrar(id); toast("Eliminada."); vHist(); },()=>vDet(id));
 }
 
 /* ===================== Arranque ===================== */
